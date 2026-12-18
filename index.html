@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#c62828">
+<title>Alteração de pedido · Mais Delivery</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f6f4f2;color:#1d1b1a;-webkit-text-size-adjust:100%}
+  .topo{background:#c62828;color:#fff;padding:20px 18px 16px}
+  .marca{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#ffd9d4}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .chip{background:#a91f1f;border-radius:999px;padding:6px 12px;font-size:14px}
+  .chip.forte{background:#fff;color:#b71c1c;font-weight:700}
+  main{max-width:520px;margin:0 auto;padding:18px 16px 40px;display:flex;flex-direction:column;gap:16px}
+  h2{font-size:17px;margin:0}
+  .tipos{display:flex;flex-direction:column;gap:8px}
+  .tipo{min-height:50px;text-align:left;padding:10px 14px;border-radius:10px;font-size:16px;border:1px solid #ddd6d0;background:#fff;color:#1d1b1a;cursor:pointer;font-family:inherit}
+  .tipo.sel{border:2px solid #c62828;background:#fdecea;color:#8e1616;font-weight:700}
+  .cx{display:flex;flex-direction:column;gap:12px;background:#fff;border-radius:12px;padding:14px}
+  .lb{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;min-width:0}
+  .in{min-height:46px;border-radius:8px;border:1px solid #cfc7c0;padding:0 10px;font-size:16px;background:#fff;min-width:0;font-family:inherit;color:#1d1b1a;width:100%}
+  textarea.in{padding:10px;min-height:90px;resize:vertical}
+  .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .rd{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px;font-weight:400}
+  .rd input{width:22px;height:22px;flex-shrink:0}
+  .dica{font-size:13px;color:#5f5853;font-weight:400;line-height:1.4}
+  .soma{font-size:14px;font-weight:700}
+  .btn{min-height:52px;border-radius:12px;border:none;background:#c62828;color:#fff;font-weight:700;font-size:17px;cursor:pointer;font-family:inherit;width:100%}
+  .btn:disabled{opacity:.6}
+  .btn2{min-height:46px;border-radius:10px;border:1px dashed #b9b0a9;background:#fff;color:#1d1b1a;font-weight:600;font-size:15px;cursor:pointer;font-family:inherit;width:100%}
+  .remover{border:none;background:none;color:#8e1616;font-size:14px;font-weight:600;cursor:pointer;padding:6px 0;text-align:left;font-family:inherit}
+  .erro{background:#fdecea;color:#8e1616;border-radius:10px;padding:12px 14px;font-size:15px;font-weight:600}
+  .centro{text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;padding:30px 10px}
+  .ok{width:72px;height:72px;border-radius:50%;background:#e3f4e8;color:#1b7a3d;display:flex;align-items:center;justify-content:center}
+  .card{font-size:15px;color:#4f4945;line-height:1.5;background:#fff;border-radius:12px;padding:14px 16px}
+  .escondido{display:none!important}
+</style>
+</head>
+<body>
+<div class="topo">
+  <div class="marca">Mais Delivery · Alteração de pedido</div>
+  <div class="chips" id="chips"></div>
+</div>
+
+<main>
+  <div id="carregando" class="card">Carregando…</div>
+  <div id="falha" class="erro escondido"></div>
+
+  <!-- Formulário -->
+  <form id="form" class="escondido" novalidate>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <h2>O que aconteceu?</h2>
+      <div class="tipos" id="tipos"></div>
+
+      <div id="campos"></div>
+
+      <div id="final" class="escondido" style="display:flex;flex-direction:column;gap:12px">
+        <label class="lb"><span id="obsRotulo">Observação (opcional)</span>
+          <textarea class="in" id="obs" maxlength="1000"></textarea>
+        </label>
+        <div id="erroForm" class="erro escondido"></div>
+        <button class="btn" id="enviar" type="submit">Enviar alteração</button>
+      </div>
+    </div>
+  </form>
+
+  <!-- Enviado -->
+  <div id="sucesso" class="centro escondido">
+    <div class="ok"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
+    <h1 style="margin:0;font-size:24px">Alteração recebida</h1>
+    <div style="font-size:16px;color:#4f4945;line-height:1.5">Protocolo <b id="protocolo" style="color:#1d1b1a"></b><br><span id="resumo"></span></div>
+    <div class="card">O escritório vai conferir e lançar. Você pode fechar esta tela e voltar ao WhatsApp.</div>
+    <button class="btn2" id="outra" type="button">Registrar outra alteração neste pedido</button>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---- Configuração do projeto (chave pública: pode ficar aqui) ----
+  var SUPABASE_URL = 'https://dxpfuknaubdalimqopsv.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_hWKyBe294FMoPV7O3kVijA_flXxt09e';
+
+  var FORMAS = ['Dinheiro', 'Cartão débito', 'Cartão crédito', 'Pix'];
+  var TIPOS = [
+    { id: 'voltou',   nome: 'Voltei ao estabelecimento (entrega dobrada)' },
+    { id: 'pagamento',nome: 'Mudou a forma de pagamento' },
+    { id: 'troco',    nome: 'Troco / valor diferente na maquininha' },
+    { id: 'dividido', nome: 'Pagamento dividido (2 ou mais formas)' },
+    { id: 'naopagou', nome: 'Cliente não recebeu / não pagou' },
+    { id: 'loja',     nome: 'Estabelecimento recebeu na máquina dele' },
+    { id: 'outro2',   nome: 'Outro entregador fez a 2ª entrega' },
+    { id: 'outro',    nome: 'Outro problema' }
+  ];
+  var ERROS = {
+    convite_invalido: 'Este link venceu ou não é válido. Volte ao WhatsApp e toque em "Chamar a central" de novo.',
+    tipo_invalido: 'Escolha o que aconteceu.',
+    observacao_obrigatoria: 'Explique o que aconteceu no campo de texto.',
+    texto_muito_grande: 'O texto ficou muito grande. Resuma um pouco.',
+    limite_do_link: 'Este link já foi usado 5 vezes. Toque em "Chamar a central" de novo no WhatsApp.'
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var token = new URLSearchParams(location.search).get('t') || '';
+  var convite = null;
+  var tipo = null;
+
+  function el(tag, attrs, filhos) {
+    var e = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'texto') e.textContent = attrs[k];
+      else if (k === 'classe') e.className = attrs[k];
+      else e.setAttribute(k, attrs[k]);
+    });
+    (filhos || []).forEach(function (f) { if (f) e.appendChild(f); });
+    return e;
+  }
+  function select(nome, opcoes, primeiro) {
+    var s = el('select', { classe: 'in', name: nome });
+    if (primeiro) s.appendChild(el('option', { value: '', texto: primeiro }));
+    opcoes.forEach(function (o) {
+      var v = typeof o === 'string' ? o : o.valor;
+      var t = typeof o === 'string' ? o : o.texto;
+      s.appendChild(el('option', { value: v, texto: t }));
+    });
+    return s;
+  }
+  function campo(rotulo, controle) { return el('label', { classe: 'lb' }, [document.createTextNode(rotulo), controle]); }
+  function valor(nome) { return el('input', { classe: 'in', name: nome, inputmode: 'decimal', placeholder: '0,00', autocomplete: 'off' }); }
+  function radios(nome, opcoes) {
+    return opcoes.map(function (o) {
+      return el('label', { classe: 'rd' }, [el('input', { type: 'radio', name: nome, value: o.valor }), document.createTextNode(o.texto)]);
+    });
+  }
+  function titulo(t) { return el('div', { texto: t, style: 'font-weight:600;font-size:14px' }); }
+
+  function numero(txt) {
+    if (txt == null) return null;
+    var s = String(txt).trim().replace(/[R$\s]/g, '');
+    if (!s) return null;
+    if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+    var n = Number(s);
+    return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : NaN;
+  }
+  function reais(n) { return 'R$ ' + n.toFixed(2).replace('.', ','); }
+
+  async function rpc(nome, corpo) {
+    var r = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + nome, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+      body: JSON.stringify(corpo)
+    });
+    var dados = null;
+    try { dados = await r.json(); } catch (e) { /* sem corpo */ }
+    if (!r.ok) {
+      var cod = dados && dados.message ? dados.message : '';
+      var err = new Error(ERROS[cod] || 'Não foi possível concluir agora. Verifique a internet e tente de novo.');
+      err.codigo = cod;
+      throw err;
+    }
+    return dados;
+  }
+
+  // ---------- Montagem dos campos de cada tipo ----------
+  function linhaDividido(n) {
+    var bloco = el('div', { classe: 'g2', 'data-linha': '1' }, [
+      campo(n + 'ª forma', select('forma', FORMAS)),
+      campo('Valor (R$)', valor('valor'))
+    ]);
+    return bloco;
+  }
+
+  function montarCampos() {
+    var c = $('campos');
+    c.innerHTML = '';
+    if (!tipo) return;
+    var cx = el('div', { classe: 'cx' });
+
+    if (tipo === 'voltou') {
+      cx.appendChild(titulo('De quem foi o erro?'));
+      radios('erro', [
+        { valor: 'estabelecimento', texto: 'Do estabelecimento (esqueceu item, pedido errado)' },
+        { valor: 'entregador', texto: 'Meu (entregador)' }
+      ]).forEach(function (r) { cx.appendChild(r); });
+      cx.appendChild(el('div', { classe: 'dica', texto: 'Não precisa colocar valor: usamos a taxa de entrega do pedido.' }));
+    }
+    if (tipo === 'pagamento') {
+      cx.appendChild(el('div', { classe: 'g2' }, [
+        campo('Era', select('era', FORMAS, 'Escolha')),
+        campo('Virou', select('virou', FORMAS, 'Escolha'))
+      ]));
+      cx.appendChild(campo('Valor recebido (R$)', valor('valor')));
+    }
+    if (tipo === 'troco') {
+      cx.appendChild(campo('Onde foi o erro?', select('onde', ['Cartão débito', 'Cartão crédito', 'Pix', 'Troco em dinheiro'], 'Escolha')));
+      cx.appendChild(el('div', { classe: 'g2' }, [
+        campo('Cobrei (R$)', valor('cobrado')),
+        campo('O certo era (R$)', valor('certo'))
+      ]));
+    }
+    if (tipo === 'dividido') {
+      var lista = el('div', { id: 'linhas', style: 'display:flex;flex-direction:column;gap:10px' }, [linhaDividido(1), linhaDividido(2)]);
+      var mais = el('button', { type: 'button', classe: 'btn2', texto: '+ Adicionar outra forma' });
+      var menos = el('button', { type: 'button', classe: 'remover escondido', texto: 'Remover a última forma' });
+      var soma = el('div', { classe: 'soma', id: 'soma', texto: 'Soma: R$ 0,00' });
+      mais.addEventListener('click', function () {
+        var n = lista.children.length + 1;
+        if (n > 4) return;
+        lista.appendChild(linhaDividido(n));
+        menos.classList.toggle('escondido', lista.children.length <= 2);
+        mais.classList.toggle('escondido', lista.children.length >= 4);
+      });
+      menos.addEventListener('click', function () {
+        if (lista.children.length > 2) lista.removeChild(lista.lastChild);
+        menos.classList.toggle('escondido', lista.children.length <= 2);
+        mais.classList.remove('escondido');
+        atualizarSoma();
+      });
+      lista.addEventListener('input', atualizarSoma);
+      [lista, mais, menos, soma,
+       el('div', { classe: 'dica', texto: 'Ex.: R$ 10,00 no Pix + R$ 40,00 no crédito, ou parte em dinheiro e parte no cartão. Confira se a soma bate com o total do pedido.' })
+      ].forEach(function (x) { cx.appendChild(x); });
+    }
+    if (tipo === 'naopagou') {
+      cx.appendChild(campo('O que aconteceu?', select('motivo', ['Cliente não atendeu', 'Cliente recusou o pedido', 'Endereço não encontrado', 'Cliente sem dinheiro / cartão', 'Outro'], 'Escolha')));
+      cx.appendChild(titulo('O pedido voltou para o estabelecimento?'));
+      cx.appendChild(el('div', { style: 'display:flex;gap:20px' }, radios('voltou', [{ valor: 'sim', texto: 'Sim' }, { valor: 'nao', texto: 'Não' }])));
+    }
+    if (tipo === 'loja') {
+      cx.appendChild(el('div', { classe: 'g2' }, [
+        campo('Forma', select('forma', FORMAS, 'Escolha')),
+        campo('Valor (R$)', valor('valor'))
+      ]));
+      cx.appendChild(titulo('Quem fez a entrega?'));
+      radios('quem', [
+        { valor: 'mais_delivery', texto: 'Eu (entregador do Mais Delivery)' },
+        { valor: 'loja', texto: 'Entregador do próprio estabelecimento' }
+      ]).forEach(function (r) { cx.appendChild(r); });
+    }
+    if (tipo === 'outro2') {
+      var ents = (convite.entregadores || []).map(function (e) { return { valor: String(e.id), texto: e.nome }; });
+      cx.appendChild(campo('Quem fez a segunda entrega?', select('outro', ents, 'Escolha o entregador')));
+      cx.appendChild(campo('Por quê?', select('motivo', ['Troca de produto', 'Item que faltou', 'Outro'], 'Escolha')));
+    }
+    if (tipo !== 'outro') c.appendChild(cx);
+  }
+
+  function atualizarSoma() {
+    var total = 0;
+    document.querySelectorAll('#linhas [name="valor"]').forEach(function (i) {
+      var n = numero(i.value);
+      if (n && !isNaN(n)) total += n;
+    });
+    var s = $('soma');
+    if (s) s.textContent = 'Soma: ' + reais(total);
+  }
+
+  // ---------- Coleta e validação ----------
+  function pega(nome) { var e = document.querySelector('#campos [name="' + nome + '"]'); return e ? e.value : ''; }
+  function marcado(nome) { var e = document.querySelector('#campos [name="' + nome + '"]:checked'); return e ? e.value : ''; }
+  function precisa(cond, msg) { if (!cond) throw new Error(msg); }
+  function valorOk(txt, rotulo) {
+    var n = numero(txt);
+    precisa(n !== null && !isNaN(n) && n > 0, 'Preencha ' + rotulo + ' (ex.: 25,50).');
+    return n;
+  }
+
+  function coletar() {
+    var d = {};
+    if (tipo === 'voltou') {
+      d.erro = marcado('erro'); precisa(d.erro, 'Diga de quem foi o erro.');
+    }
+    if (tipo === 'pagamento') {
+      d.era = pega('era'); d.virou = pega('virou');
+      precisa(d.era && d.virou, 'Escolha como era e como ficou o pagamento.');
+      precisa(d.era !== d.virou, '"Era" e "Virou" estão iguais.');
+      d.valor = valorOk(pega('valor'), 'o valor recebido');
+    }
+    if (tipo === 'troco') {
+      d.onde = pega('onde'); precisa(d.onde, 'Escolha onde foi o erro.');
+      d.cobrado = valorOk(pega('cobrado'), 'quanto você cobrou');
+      d.certo = valorOk(pega('certo'), 'o valor certo');
+      precisa(d.cobrado !== d.certo, 'O valor cobrado e o certo estão iguais.');
+    }
+    if (tipo === 'dividido') {
+      d.formas = [];
+      document.querySelectorAll('#linhas [data-linha]').forEach(function (linha, i) {
+        var f = linha.querySelector('[name="forma"]').value;
+        var v = valorOk(linha.querySelector('[name="valor"]').value, 'o valor da ' + (i + 1) + 'ª forma');
+        d.formas.push({ forma: f, valor: v });
+      });
+      d.soma = Math.round(d.formas.reduce(function (a, b) { return a + b.valor; }, 0) * 100) / 100;
+    }
+    if (tipo === 'naopagou') {
+      d.motivo = pega('motivo'); precisa(d.motivo, 'Escolha o que aconteceu.');
+      d.voltou_para_loja = marcado('voltou'); precisa(d.voltou_para_loja, 'Diga se o pedido voltou para o estabelecimento.');
+    }
+    if (tipo === 'loja') {
+      d.forma = pega('forma'); precisa(d.forma, 'Escolha a forma de pagamento.');
+      d.valor = valorOk(pega('valor'), 'o valor');
+      d.quem_entregou = marcado('quem'); precisa(d.quem_entregou, 'Diga quem fez a entrega.');
+    }
+    if (tipo === 'outro2') {
+      d.outro_entregador_id = pega('outro'); precisa(d.outro_entregador_id, 'Escolha quem fez a segunda entrega.');
+      d.motivo = pega('motivo'); precisa(d.motivo, 'Escolha o motivo.');
+      var s = document.querySelector('#campos [name="outro"]');
+      d.outro_entregador_nome = s.options[s.selectedIndex].text;
+    }
+    return d;
+  }
+
+  // ---------- Tela ----------
+  function montarTipos() {
+    var box = $('tipos');
+    box.innerHTML = '';
+    TIPOS.forEach(function (t) {
+      var b = el('button', { type: 'button', classe: 'tipo' + (t.id === tipo ? ' sel' : ''), texto: t.nome, 'aria-pressed': t.id === tipo ? 'true' : 'false' });
+      b.addEventListener('click', function () {
+        tipo = t.id;
+        montarTipos();
+        montarCampos();
+        $('final').classList.remove('escondido');
+        $('obsRotulo').textContent = tipo === 'outro' ? 'Explique o que aconteceu (obrigatório)' : 'Observação (opcional)';
+        $('erroForm').classList.add('escondido');
+        $('campos').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function chips() {
+    var c = $('chips');
+    c.innerHTML = '';
+    c.appendChild(el('div', { classe: 'chip forte', texto: 'Pedido #' + convite.pedido }));
+    if (convite.entregador) c.appendChild(el('div', { classe: 'chip', texto: convite.entregador }));
+    c.appendChild(el('div', { classe: 'chip', texto: convite.cidade_nome }));
+  }
+
+  function mostrarFalha(msg) {
+    $('carregando').classList.add('escondido');
+    $('form').classList.add('escondido');
+    var f = $('falha'); f.textContent = msg; f.classList.remove('escondido');
+  }
+
+  $('form').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var erro = $('erroForm');
+    erro.classList.add('escondido');
+    var btn = $('enviar');
+    try {
+      precisa(tipo, 'Escolha o que aconteceu.');
+      var dados = coletar();
+      var obs = $('obs').value.trim();
+      if (tipo === 'outro') precisa(obs, 'Explique o que aconteceu no campo de texto.');
+      btn.disabled = true; btn.textContent = 'Enviando…';
+      var r = await rpc('enviar_alteracao', { p_token: token, p_tipo: tipo, p_dados: dados, p_observacao: obs || null });
+      $('protocolo').textContent = '#' + r.protocolo;
+      $('resumo').textContent = TIPOS.filter(function (t) { return t.id === tipo; })[0].nome + ' · pedido #' + convite.pedido;
+      $('form').classList.add('escondido');
+      $('sucesso').classList.remove('escondido');
+      window.scrollTo(0, 0);
+    } catch (e) {
+      if (e.codigo === 'convite_invalido') return mostrarFalha(e.message);
+      erro.textContent = e.message; erro.classList.remove('escondido');
+      erro.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } finally {
+      btn.disabled = false; btn.textContent = 'Enviar alteração';
+    }
+  });
+
+  $('outra').addEventListener('click', function () {
+    tipo = null;
+    $('obs').value = '';
+    montarTipos(); montarCampos();
+    $('final').classList.add('escondido');
+    $('sucesso').classList.add('escondido');
+    $('form').classList.remove('escondido');
+    window.scrollTo(0, 0);
+  });
+
+  // ---------- Início ----------
+  (async function iniciar() {
+    if (!/^[0-9a-f-]{36}$/i.test(token)) {
+      return mostrarFalha('Link incompleto. Volte ao WhatsApp e toque em "Chamar a central" de novo.');
+    }
+    try {
+      convite = await rpc('abrir_convite', { p_token: token });
+      chips();
+      montarTipos();
+      $('carregando').classList.add('escondido');
+      $('form').classList.remove('escondido');
+    } catch (e) {
+      mostrarFalha(e.message);
+    }
+  })();
+})();
+</script>
+</body>
+</html>
