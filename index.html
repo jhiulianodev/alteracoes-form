@@ -61,6 +61,13 @@
         <label class="lb"><span id="obsRotulo">Observação (opcional)</span>
           <textarea class="in" id="obs" maxlength="1000"></textarea>
         </label>
+        <input type="file" id="fotoInput" accept="image/*" class="escondido">
+        <button type="button" class="btn2" id="fotoBtn">📷 Foto do comprovante (opcional)</button>
+        <div id="fotoBox" class="escondido" style="display:flex;align-items:center;gap:12px;background:#fff;border-radius:12px;padding:10px">
+          <img id="fotoPrev" alt="Foto do comprovante" style="width:72px;height:72px;object-fit:cover;border-radius:8px">
+          <div style="flex:1;font-size:14px;color:#4f4945">Foto anexada</div>
+          <button type="button" class="remover" id="fotoTirar">Remover</button>
+        </div>
         <div id="erroForm" class="erro escondido"></div>
         <button class="btn" id="enviar" type="submit">Enviar alteração</button>
       </div>
@@ -101,7 +108,8 @@
     tipo_invalido: 'Escolha o que aconteceu.',
     observacao_obrigatoria: 'Explique o que aconteceu no campo de texto.',
     texto_muito_grande: 'O texto ficou muito grande. Resuma um pouco.',
-    limite_do_link: 'Este link já foi usado 5 vezes. Toque em "Chamar a central" de novo no WhatsApp.'
+    limite_do_link: 'Este link já foi usado 5 vezes. Toque em "Chamar a central" de novo no WhatsApp.',
+    foto_invalida: 'Houve um problema com a foto. Envie de novo.'
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -357,7 +365,16 @@
       var obs = $('obs').value.trim();
       if (tipo === 'outro') precisa(obs, 'Explique o que aconteceu no campo de texto.');
       btn.disabled = true; btn.textContent = 'Enviando…';
-      var r = await rpc('enviar_alteracao', { p_token: token, p_tipo: tipo, p_dados: dados, p_observacao: obs || null });
+      var fotoPath = null;
+      if (foto) {
+        btn.textContent = 'Enviando foto…';
+        fotoPath = await enviarFoto(foto);
+        btn.textContent = 'Enviando…';
+      }
+      var corpo = { p_token: token, p_tipo: tipo, p_dados: dados, p_observacao: obs || null };
+      if (fotoPath) corpo.p_foto = fotoPath;
+      var r = await rpc('enviar_alteracao', corpo);
+      limparFoto();
       $('protocolo').textContent = '#' + r.protocolo;
       $('resumo').textContent = TIPOS.filter(function (t) { return t.id === tipo; })[0].nome + ' · pedido #' + convite.pedido;
       $('form').classList.add('escondido');
@@ -369,6 +386,68 @@
       erro.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } finally {
       btn.disabled = false; btn.textContent = 'Enviar alteração';
+    }
+  });
+
+  // ---------- Foto do comprovante ----------
+  var foto = null; // Blob JPEG já reduzido
+
+  function limparFoto() {
+    foto = null;
+    $('fotoInput').value = '';
+    $('fotoBox').classList.add('escondido');
+    $('fotoBtn').classList.remove('escondido');
+    var p = $('fotoPrev'); if (p.src) { URL.revokeObjectURL(p.src); p.removeAttribute('src'); }
+  }
+
+  // Reduz para no máx. 1600 px e JPEG (fica leve e rápido de enviar)
+  function reduzir(arquivo) {
+    return new Promise(function (ok, falha) {
+      var url = URL.createObjectURL(arquivo);
+      var img = new Image();
+      img.onload = function () {
+        var max = 1600, w = img.naturalWidth, h = img.naturalHeight;
+        var k = Math.min(1, max / Math.max(w, h));
+        var c = document.createElement('canvas');
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) { b ? ok(b) : falha(new Error('Não consegui ler a foto. Tente outra.')); }, 'image/jpeg', 0.75);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); falha(new Error('Não consegui ler a foto. Tente outra.')); };
+      img.src = url;
+    });
+  }
+
+  function idAleatorio() {
+    var a = new Uint8Array(12); crypto.getRandomValues(a);
+    return Array.from(a, function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+  }
+
+  async function enviarFoto(blob) {
+    var caminho = token + '/' + idAleatorio() + '.jpg';
+    var r = await fetch(SUPABASE_URL + '/storage/v1/object/comprovantes/' + caminho, {
+      method: 'POST',
+      headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'image/jpeg', 'x-upsert': 'false' },
+      body: blob
+    });
+    if (!r.ok) throw new Error('Não consegui enviar a foto. Tente de novo, ou envie sem a foto.');
+    return caminho;
+  }
+
+  $('fotoBtn').addEventListener('click', function () { $('fotoInput').click(); });
+  $('fotoTirar').addEventListener('click', limparFoto);
+  $('fotoInput').addEventListener('change', async function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    try {
+      foto = await reduzir(f);
+      $('fotoPrev').src = URL.createObjectURL(foto);
+      $('fotoBox').classList.remove('escondido');
+      $('fotoBtn').classList.add('escondido');
+    } catch (e) {
+      limparFoto();
+      var erro = $('erroForm'); erro.textContent = e.message; erro.classList.remove('escondido');
     }
   });
 
