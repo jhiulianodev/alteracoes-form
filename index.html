@@ -41,7 +41,7 @@
 </head>
 <body>
 <div class="topo">
-  <div class="marca">Mais Delivery · Alteração de pedido</div>
+  <div class="marca" id="marca">Mais Delivery · Alteração de pedido</div>
   <div class="chips" id="chips"></div>
 </div>
 
@@ -52,6 +52,7 @@
   <!-- Formulário -->
   <form id="form" class="escondido" novalidate>
     <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="cx escondido" id="geral"></div>
       <h2>O que aconteceu?</h2>
       <div class="tipos" id="tipos"></div>
 
@@ -103,12 +104,30 @@
     { id: 'outro2',   nome: 'Outro entregador fez a 2ª entrega' },
     { id: 'outro',    nome: 'Outro problema' }
   ];
+  // Lançamento administrativo: só aparece no link que o robô manda aos sócios
+  var TIPOS_ADM = [
+    { id: 'adm_dobrada',  nome: 'Entrega dobrada' },
+    { id: 'adm_corrida',  nome: 'Entrega para o Mais Delivery (sócios)' },
+    { id: 'adm_prejuizo', nome: 'Prejuízo ou pedido cancelado' },
+    { id: 'adm_avulso',   nome: 'Valor avulso (acrescentar ou descontar)' },
+    { id: 'adm_outro',    nome: 'Outra situação administrativa' }
+  ];
+  var PAGA = [
+    { valor: 'caixa', texto: 'Caixa do Mais Delivery' },
+    { valor: 'estabelecimento', texto: 'Estabelecimento' },
+    { valor: 'entregador', texto: 'Entregador' }
+  ];
   var ERROS = {
     convite_invalido: 'Este link venceu ou não é válido. Volte ao WhatsApp e toque em "Chamar a central" de novo.',
     tipo_invalido: 'Escolha o que aconteceu.',
     observacao_obrigatoria: 'Explique o que aconteceu no campo de texto.',
     texto_muito_grande: 'O texto ficou muito grande. Resuma um pouco.',
-    limite_do_link: 'Este link já foi usado 5 vezes. Toque em "Chamar a central" de novo no WhatsApp.',
+    limite_do_link: 'Este link já foi usado muitas vezes. Peça um novo no WhatsApp.',
+    pedido_invalido: 'Confira o número do pedido (só números).',
+    entregador_invalido: 'Escolha o entregador.',
+    valor_invalido: 'Confira o valor (ex.: 25,50).',
+    paga_invalido: 'Escolha de onde sai o valor.',
+    estabelecimento_obrigatorio: 'Escreva o nome do estabelecimento.',
     foto_invalida: 'Houve um problema com a foto. Envie de novo.'
   };
 
@@ -182,6 +201,103 @@
     return bloco;
   }
 
+  // ---------- Administrativo ----------
+  function texto(nome, dica) { return el('input', { classe: 'in', name: nome, maxlength: '80', placeholder: dica || '', autocomplete: 'off' }); }
+  function pegaG(nome) { var e = document.querySelector('#geral [name="' + nome + '"]'); return e ? e.value : ''; }
+  function entsDaCidade() {
+    return (convite.entregadores || []).filter(function (e) { return e.cidade === pegaG('cidade'); })
+      .map(function (e) { return { valor: String(e.id), texto: e.nome }; });
+  }
+  function montarGeral() {
+    var g = $('geral'); g.innerHTML = '';
+    var cid = select('cidade', convite.cidades.map(function (c) { return { valor: c.sigla, texto: c.nome }; }), 'Escolha');
+    cid.addEventListener('change', function () {
+      var s = document.querySelector('#campos [name="entregador"]');
+      if (s) s.parentNode.replaceChild(select('entregador', entsDaCidade(), 'Escolha'), s);
+    });
+    var ped = el('input', { classe: 'in', name: 'pedido', inputmode: 'numeric', maxlength: '12', autocomplete: 'off', placeholder: 'Ex.: 72270029' });
+    ped.value = convite.pedido || '';
+    g.appendChild(campo('Cidade', cid));
+    g.appendChild(campo('Número do pedido', ped));
+    g.appendChild(el('div', { classe: 'dica', texto: 'Pode ficar vazio em entrega para o Mais Delivery, valor avulso e outra situação.' }));
+    g.classList.remove('escondido');
+  }
+  function montarCamposAdm(cx) {
+    var quemPaga = function (rotulo) {
+      cx.appendChild(titulo(rotulo));
+      radios('paga', PAGA).forEach(function (r) { cx.appendChild(r); });
+    };
+    var ent = function (rotulo) { cx.appendChild(campo(rotulo, select('entregador', entsDaCidade(), 'Escolha'))); };
+    if (tipo === 'adm_dobrada') {
+      ent('Entregador que recebe a corrida a mais');
+      quemPaga('De onde sai o valor?');
+      cx.appendChild(campo('Valor (R$) — vazio usa a taxa de entrega do pedido', valor('valor')));
+    }
+    if (tipo === 'adm_corrida') {
+      cx.appendChild(campo('Entrega para quem?', select('para', (convite.pessoas || []).concat(['Escritório', 'Outro']), 'Escolha')));
+      ent('Entregador que fez a entrega');
+      quemPaga('De onde sai o valor?');
+      cx.querySelector('[name="paga"][value="caixa"]').checked = true;
+      cx.appendChild(campo('Valor da corrida (R$) — vazio usa a taxa do pedido', valor('valor')));
+    }
+    if (tipo === 'adm_prejuizo') {
+      cx.appendChild(campo('O que aconteceu?', select('motivo', ['Pedido cancelado', 'Cliente não pagou', 'Pedido perdido ou estragado', 'Outro'], 'Escolha')));
+      quemPaga('Quem fica com o prejuízo?');
+      cx.appendChild(campo('Entregador do pedido (obrigatório se o prejuízo for dele)', select('entregador', entsDaCidade(), 'Escolha')));
+      cx.appendChild(titulo('O entregador recebe a corrida?'));
+      cx.appendChild(el('div', { style: 'display:flex;gap:20px' }, radios('recebe', [{ valor: 'sim', texto: 'Sim' }, { valor: 'nao', texto: 'Não' }])));
+      cx.appendChild(campo('Valor do prejuízo (R$) — vazio usa o valor do pedido', valor('valor')));
+    }
+    if (tipo === 'adm_avulso') {
+      cx.appendChild(titulo('O que fazer?'));
+      radios('operacao', [{ valor: 'acrescentar', texto: 'Acrescentar (a pessoa recebe a mais)' }, { valor: 'descontar', texto: 'Descontar (a pessoa recebe a menos)' }])
+        .forEach(function (r) { cx.appendChild(r); });
+      cx.appendChild(titulo('De quem?'));
+      var alvos = radios('alvo', [{ valor: 'entregador', texto: 'Entregador' }, { valor: 'estabelecimento', texto: 'Estabelecimento' }]);
+      var vaga = el('div', {});
+      alvos.forEach(function (r) {
+        r.querySelector('input').addEventListener('change', function () {
+          vaga.innerHTML = '';
+          vaga.appendChild(this.value === 'entregador'
+            ? campo('Qual entregador?', select('entregador', entsDaCidade(), 'Escolha'))
+            : campo('Qual estabelecimento?', texto('estabelecimento', 'Nome da loja')));
+        });
+        cx.appendChild(r);
+      });
+      cx.appendChild(vaga);
+      cx.appendChild(campo('Valor (R$)', valor('valor')));
+      cx.appendChild(el('div', { classe: 'dica', texto: 'A diferença entra ou sai do caixa do Mais Delivery.' }));
+    }
+  }
+  function coletarAdm() {
+    var d = {}, ent = pega('entregador'), ped = pegaG('pedido').replace(/\D/g, ''), cid = pegaG('cidade');
+    precisa(cid, 'Escolha a cidade.');
+    precisa(!ped || ped.length >= 4, ERROS.pedido_invalido);
+    precisa(ped || (tipo !== 'adm_dobrada' && tipo !== 'adm_prejuizo'), 'Coloque o número do pedido.');
+    var v = pega('valor');
+    if (tipo === 'adm_corrida') { d.para = pega('para'); precisa(d.para, 'Escolha para quem foi a entrega.'); }
+    if (tipo === 'adm_dobrada' || tipo === 'adm_corrida') precisa(ent, ERROS.entregador_invalido);
+    if (tipo === 'adm_prejuizo') { d.motivo = pega('motivo'); precisa(d.motivo, 'Escolha o que aconteceu.'); }
+    if (tipo === 'adm_avulso') {
+      d.operacao = marcado('operacao'); precisa(d.operacao, 'Escolha se é para acrescentar ou descontar.');
+      d.alvo = marcado('alvo'); precisa(d.alvo, 'Escolha se é do entregador ou do estabelecimento.');
+      if (d.alvo === 'entregador') precisa(ent, ERROS.entregador_invalido);
+      else { d.estabelecimento = pega('estabelecimento').trim(); precisa(d.estabelecimento, ERROS.estabelecimento_obrigatorio); }
+      d.paga = 'caixa';
+      d.valor = valorOk(v, 'o valor');
+    } else if (tipo !== 'adm_outro') {
+      d.paga = marcado('paga'); precisa(d.paga, tipo === 'adm_prejuizo' ? 'Escolha quem fica com o prejuízo.' : ERROS.paga_invalido);
+      if (v.trim()) d.valor = valorOk(v, 'o valor');
+      else precisa(ped, 'Sem o número do pedido, coloque o valor da corrida.');
+    }
+    if (tipo === 'adm_prejuizo') {
+      precisa(d.paga !== 'entregador' || ent, 'Escolha qual entregador fica com o prejuízo.');
+      d.recebe_corrida = marcado('recebe'); precisa(d.recebe_corrida, 'Diga se o entregador recebe a corrida.');
+    }
+    return { cidade: cid, pedido: ped, entregador: ent ? Number(ent) : null, dados: d };
+  }
+  function obsObrigatoria() { return tipo === 'outro' || tipo === 'adm_outro' || tipo === 'adm_avulso'; }
+
   function montarCampos() {
     var c = $('campos');
     c.innerHTML = '';
@@ -254,7 +370,8 @@
       cx.appendChild(campo('Quem fez a segunda entrega?', select('outro', ents, 'Escolha o entregador')));
       cx.appendChild(campo('Por quê?', select('motivo', ['Troca de produto', 'Item que faltou', 'Outro'], 'Escolha')));
     }
-    if (tipo !== 'outro') c.appendChild(cx);
+    if (convite.admin) montarCamposAdm(cx);
+    if (tipo !== 'outro' && tipo !== 'adm_outro') c.appendChild(cx);
   }
 
   function atualizarSoma() {
@@ -325,14 +442,14 @@
   function montarTipos() {
     var box = $('tipos');
     box.innerHTML = '';
-    TIPOS.forEach(function (t) {
+    (convite.admin ? TIPOS_ADM : TIPOS).forEach(function (t) {
       var b = el('button', { type: 'button', classe: 'tipo' + (t.id === tipo ? ' sel' : ''), texto: t.nome, 'aria-pressed': t.id === tipo ? 'true' : 'false' });
       b.addEventListener('click', function () {
         tipo = t.id;
         montarTipos();
         montarCampos();
         $('final').classList.remove('escondido');
-        $('obsRotulo').textContent = tipo === 'outro' ? 'Explique o que aconteceu (obrigatório)' : 'Observação (opcional)';
+        $('obsRotulo').textContent = obsObrigatoria() ? 'Explique o que aconteceu (obrigatório)' : 'Observação (opcional)';
         $('erroForm').classList.add('escondido');
         $('campos').scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
@@ -343,6 +460,11 @@
   function chips() {
     var c = $('chips');
     c.innerHTML = '';
+    if (convite.admin) {
+      $('marca').textContent = 'Mais Delivery · Lançamento administrativo';
+      c.appendChild(el('div', { classe: 'chip forte', texto: convite.admin }));
+      return;
+    }
     c.appendChild(el('div', { classe: 'chip forte', texto: 'Pedido #' + convite.pedido }));
     if (convite.entregador) c.appendChild(el('div', { classe: 'chip', texto: convite.entregador }));
     c.appendChild(el('div', { classe: 'chip', texto: convite.cidade_nome }));
@@ -361,9 +483,10 @@
     var btn = $('enviar');
     try {
       precisa(tipo, 'Escolha o que aconteceu.');
-      var dados = coletar();
+      var adm = convite.admin ? coletarAdm() : null;
+      var dados = adm ? adm.dados : coletar();
       var obs = $('obs').value.trim();
-      if (tipo === 'outro') precisa(obs, 'Explique o que aconteceu no campo de texto.');
+      if (obsObrigatoria()) precisa(obs, 'Explique o que aconteceu no campo de texto.');
       btn.disabled = true; btn.textContent = 'Enviando…';
       var fotoPath = null;
       if (foto) {
@@ -373,10 +496,14 @@
       }
       var corpo = { p_token: token, p_tipo: tipo, p_dados: dados, p_observacao: obs || null };
       if (fotoPath) corpo.p_foto = fotoPath;
-      var r = await rpc('enviar_alteracao', corpo);
+      if (adm) {
+        corpo.p_cidade = adm.cidade; corpo.p_pedido = adm.pedido; corpo.p_entregador = adm.entregador;
+      }
+      var r = await rpc(adm ? 'enviar_alteracao_admin' : 'enviar_alteracao', corpo);
       limparFoto();
       $('protocolo').textContent = '#' + r.protocolo;
-      $('resumo').textContent = TIPOS.filter(function (t) { return t.id === tipo; })[0].nome + ' · pedido #' + convite.pedido;
+      $('resumo').textContent = (adm ? TIPOS_ADM : TIPOS).filter(function (t) { return t.id === tipo; })[0].nome +
+        (adm ? (adm.pedido ? ' · pedido #' + adm.pedido : '') : ' · pedido #' + convite.pedido);
       $('form').classList.add('escondido');
       $('sucesso').classList.remove('escondido');
       window.scrollTo(0, 0);
@@ -454,6 +581,7 @@
   $('outra').addEventListener('click', function () {
     tipo = null;
     $('obs').value = '';
+    if (convite.admin) { convite.pedido = ''; montarGeral(); }
     montarTipos(); montarCampos();
     $('final').classList.add('escondido');
     $('sucesso').classList.add('escondido');
@@ -469,6 +597,7 @@
     try {
       convite = await rpc('abrir_convite', { p_token: token });
       chips();
+      if (convite.admin) { montarGeral(); $('outra').textContent = 'Fazer outro lançamento'; }
       montarTipos();
       $('carregando').classList.add('escondido');
       $('form').classList.remove('escondido');
